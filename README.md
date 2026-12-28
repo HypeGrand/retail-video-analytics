@@ -52,3 +52,10 @@ The raw footage and the staff gallery are not included. To run on your own video
 - Staff accuracy (18/18 found, 0 false) is in-sample and therefore optimistic.
 
 A real deployment needs a CCTV privacy review (for example PDPA or GDPR).
+
+## Demo
+
+The camera image is deliberately softened so that no one can be recognised. Boxes, counters and head-direction arrows come from the pipeline.
+
+- [Entrance camera](demo/entrance.mp4): outside interest and staff interactions
+- [Interior camera](demo/interior.mp4): shelf interest
