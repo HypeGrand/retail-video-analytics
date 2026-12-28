@@ -1,0 +1,6 @@
+staff_instance,tracker_ids,first_seen_s,last_seen_s,interaction_sessions
+Staff 1,4 20 44 189 218 219 225 260 261 291 327 340 342 367 385 391 420 423 436 437 499 521 536,0.0,447.3,14
+
+TOTAL_STAFF_INSTANCES,1,,,
+TOTAL_SESSIONS,14,,,
+AVG_SESSIONS_PER_STAFF,14.0,,,

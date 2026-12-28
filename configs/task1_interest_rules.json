@@ -1,0 +1,15 @@
+{
+ "interest_min_look_s": 1.7,
+ "reason": "median of the longest continuous 'head toward store' look per person among labelled people who PASSED BY (did not enter): 34 people, min 0.1, median 1.7, mean 2.7, max 13.7 s. Passers-by are the group the look duration has to classify (Interested Passed By); the 4 labelled people who entered looked longer (median 3.9 s) and are too few to anchor the rule. Earlier value 2.2 s was the median over both groups.",
+ "look_signal": "M1_face (nose + both eyes visible)",
+ "walkway_only": true,
+ "set_by": "manual",
+ "fixed_constants": {
+  "dropout_tolerance_s": 0.5,
+  "entry_min_in_store_s": 0.5,
+  "why": "Technical, not tuned: online debouncing inside ONE track (no ID merging). A face/zone flag that blinks off for under 0.5 s (detector flicker) does not cut the run; same constant as Task 3. Works live with a 0.5 s delay."
+ },
+ "looker_definition": "looked at the store (face visible in the walkway) but every continuous look < interest_min_look_s; counted separately, not interested",
+ "entered_counts_as_interested": true,
+ "entered_reason": "anyone who enters the store counts as interested. Approaching the entrance is an interest signal; entering is the strongest form of it. Without this, 8 of 11 people who entered were 'not interested' only because their face was turned away from the camera while walking in."
+}

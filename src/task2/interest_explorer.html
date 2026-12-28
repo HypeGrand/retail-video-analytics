@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task 2 — radius & durasi explorer</title>
+<style>
+  :root { --bg:#12161e; --card:#1b212c; --line:#2c3442; --txt:#e8ebf0; --dim:#9aa4b2; --acc:#ffaa3c;
+          --A:#3cc83c; --B:#288cff; --C:#dc3cdc; --D:#ffaa00; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--txt); }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:12px 16px; }
+  h1 { font-size:18px; margin:0 0 8px; }
+  .ctl { display:flex; flex-wrap:wrap; gap:18px; align-items:flex-start; }
+  .grp { min-width:260px; flex:1; }
+  .grp input[type=range] { width:100%; accent-color:var(--acc); height:26px; cursor:pointer; }
+  .ticks { display:flex; justify-content:space-between; color:var(--dim); font-size:12px; }
+  .val { font-size:16px; }
+  .grp label { display:block; color:var(--dim); font-size:13px; margin-bottom:4px; }
+  .grp .val { color:var(--acc); font-weight:600; }
+  .opts { display:flex; flex-wrap:wrap; gap:4px; }
+  .opts button { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:5px 9px; cursor:pointer; font:inherit; font-size:14px; }
+  .opts button.on { background:var(--acc); color:#111; border-color:var(--acc); font-weight:600; }
+  .opts button.cur { box-shadow:inset 0 -3px 0 #fff6; }
+  .sum { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 12px; min-width:110px; }
+  .tile b { font-size:20px; display:block; }
+  .tile small { color:var(--dim); }
+  .note { color:var(--dim); font-size:13px; margin-top:6px; }
+  main { padding:12px 16px 40px; }
+  .filters { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 620px), 1fr)); gap:12px; }
+  .ev { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .pics { display:flex; gap:2px; background:#000; }
+  .pics canvas { display:block; height:auto; cursor:zoom-in; min-width:0; }
+  .pics canvas.full { width:57%; } .pics canvas.zoom { width:43%; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; color:var(--dim); margin-top:6px; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+  .ev .meta { padding:8px 10px; display:flex; flex-wrap:wrap; gap:4px 14px; font-size:14px; }
+  .ev .meta span { color:var(--dim); }
+  .tag { border-radius:4px; padding:0 6px; font-weight:600; color:#111; }
+  .new { background:#7fd27f; color:#111; border-radius:4px; padding:0 6px; font-size:12px; }
+  .gone { opacity:.45; }
+  .gone .meta::before { content:"hilang di setting ini"; background:#e06060; color:#111; border-radius:4px; padding:0 6px; font-size:12px; }
+  #zoom { position:fixed; inset:0; background:#000d; display:none; align-items:center; justify-content:center; z-index:10; }
+  #zoom canvas { max-width:96vw; max-height:94vh; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Task 2 — atur radius & durasi</h1>
+  <div class="note" style="margin:-4px 0 8px">Interested = di dalam radius, melihat shelf tanpa henti ≥ durasi. Setelah itu, selama masih di radius, setiap lihat lagi langsung interested (waktu ditambah). Keluar radius = mulai dari awal. Di bawah durasi = looker.</div>
+  <div class="ctl">
+    <div class="grp"><label>Durasi minimal perhatian: <span class="val" id="vT"></span></label><input type="range" id="oT"><div class="ticks" id="tT"></div></div>
+    <div class="grp"><label>Radius dekat shelf (tinggi badan): <span class="val" id="vN"></span></label><input type="range" id="oN"><div class="ticks" id="tN"></div></div>
+    <div class="grp"><label>Panjang sinar kepala (tinggi badan): <span class="val" id="vR"></span></label><input type="range" id="oR"><div class="ticks" id="tR"></div></div>
+  </div>
+  <div class="sum" id="sum"></div>
+  <div class="note">Geser slider. Hijau "baru" = event yang tidak ada di setting sekarang; abu-abu = event setting sekarang yang hilang di pilihan ini. Foto = saat event dihitung (kiri: frame penuh, kanan: zoom). Klik foto untuk memperbesar.</div>
+  <div class="legend"><span><i class="sw" style="background:#fff3;border:2px solid #fff"></i>area + garis tepi radius di sekitar shelf (radius × tinggi badan orang itu), warna shelf</span>
+    <span><i class="sw" style="background:#4f4"></i>titik kaki di dalam radius</span><span><i class="sw" style="background:#f44"></i>titik kaki di luar radius</span>
+    <span>garis putus-putus = sinar kepala (panjang × tinggi badan)</span></div>
+</header>
+<main>
+  <div class="filters opts" id="fl"></div>
+  <div class="grid" id="list"></div>
+</main>
+<div id="zoom" onclick="this.style.display='none'"><canvas id="zcan"></canvas></div>
+<script src="data.js"></script>
+<script>
+const S = "ABCD", st = {...DATA.current, f: "all"};
+const key = (r, n, t) => `${r}|${n}|${t}`;
+const clock = s => { s = Math.round(s); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+let pending = false;
+function slider(id, tid, vals, k, unit) {
+  const el = document.getElementById(id);
+  el.min = 0; el.max = vals.length - 1; el.step = 1; el.value = Math.max(0, vals.indexOf(st[k]));
+  document.getElementById(tid).innerHTML = `<span>${vals[0]}${unit}</span><span>sekarang dipakai: ${DATA.current[k]}${unit}</span><span>${vals[vals.length - 1]}${unit}</span>`;
+  el.oninput = () => {
+    st[k] = vals[+el.value];
+    if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); }
+  };
+}
+slider("oT", "tT", DATA.ts, "T", " s"); slider("oN", "tN", DATA.nears, "near", ""); slider("oR", "tR", DATA.reaches, "reach", "");
+function render() {
+  vT.textContent = st.T + " s"; vN.textContent = st.near + " × tinggi badan"; vR.textContent = st.reach + " × tinggi badan";
+  const G = DATA.grid[key(st.reach, st.near, st.T)] || {ev: [], lk: {}};
+  const L = G.ev, LK = G.lk;
+  const C = (DATA.grid[key(DATA.current.reach, DATA.current.near, DATA.current.T)] || {ev: []}).ev;
+  const ck = new Set(C.map(e => e[0] + e[1] + e[2])), lk = new Set(L.map(e => e[0] + e[1] + e[2]));
+  let h = `<div class="tile"><small>Total interested</small><b>${L.length}</b><small>${clock(L.reduce((a, e) => a + e[4], 0))} minat · ${Object.values(LK).reduce((a, b) => a + b, 0)} looker</small></div>`;
+  S.split("").forEach(s => {
+    const E = L.filter(e => e[1] === s);
+    h += `<div class="tile" style="border-color:var(--${s})"><small>Shelf ${s}</small><b style="color:var(--${s})">${E.length}</b><small>${clock(E.reduce((a, e) => a + e[4], 0))} · ${LK[s] || 0} looker</small></div>`;
+  });
+  h += `<div class="tile"><small>Setting sekarang</small><b>${C.length}</b><small>${DATA.current.T} s · r ${DATA.current.near}</small></div>`;
+  sum.innerHTML = h;
+  const fl = document.getElementById("fl"); fl.innerHTML = "";
+  ["all", ...S.split(""), "gone"].forEach(f => {
+    const b = document.createElement("button");
+    b.textContent = f === "all" ? "Semua" : f === "gone" ? "Yang hilang" : "Shelf " + f;
+    if (st.f === f) b.classList.add("on");
+    b.onclick = () => { st.f = f; render(); };
+    fl.appendChild(b);
+  });
+  let items = L.map(e => [e, !ck.has(e[0] + e[1] + e[2]), false]);
+  items = items.concat(C.filter(e => !lk.has(e[0] + e[1] + e[2])).map(e => [e, false, true]));
+  if (st.f === "gone") items = items.filter(x => x[2]);
+  else if (st.f !== "all") items = items.filter(x => x[0][1] === st.f);
+  items.sort((a, b) => a[0][5] - b[0][5]);
+  list.innerHTML = items.map(([e, isNew, gone]) => `
+    <div class="ev ${gone ? "gone" : ""}">
+      <div class="pics"><canvas class="full" data-k="${e[6]}" data-s="${e[1]}"></canvas><canvas class="zoom" data-k="${e[6]}" data-s="${e[1]}"></canvas></div>
+      <div class="meta">
+        <b class="tag" style="background:var(--${e[1]})">Shelf ${e[1]}</b>
+        <b>#${e[0]}</b>${isNew ? '<b class="new">baru</b>' : ""}
+        <div><span>mulai</span> ${clock(e[2])}</div><div><span>selesai</span> ${clock(e[3])}</div>
+        <div><span>waktu minat</span> ${e[4].toFixed(1)} s</div><div><span>dihitung di</span> ${clock(e[5])}</div>
+      </div>
+    </div>`).join("") || "<p>Tidak ada event.</p>";
+  drawAll();
+}
+const COLS = {A:"#3cc83c", B:"#288cff", C:"#dc3cdc", D:"#ffaa00"};
+const IMG = {};
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  let t = L ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+function inPoly(p, P) {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+    if ((P[i][1] > p[1]) !== (P[j][1] > p[1]) && p[0] < (P[j][0] - P[i][0]) * (p[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c;
+  return c;
+}
+function polyDist(p, polys) {
+  let d = Infinity;
+  for (const P of polys) {
+    if (inPoly(p, P)) return 0;
+    for (let i = 0; i < P.length; i++) d = Math.min(d, segDist(p, P[i], P[(i + 1) % P.length]));
+  }
+  return d;
+}
+function paint(cv, k, s, zoomed, big) {
+  const img = IMG[k], g = DATA.geo[k];
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const W = img.naturalWidth, H = img.naturalHeight;
+  let sx = 0, sy = 0, sw = W, sh = H;
+  const h = g ? g.box[3] - g.box[1] : 0, r = st.near * h, ray = st.reach * h;
+  if (zoomed && g) {
+    const m = Math.max(r, ray) * 0.9 + 40, cx = (g.box[0] + g.box[2]) / 2, cy = (g.box[1] + g.box[3]) / 2;
+    sh = Math.min(H, Math.max(h + 2 * m, 200)); sw = Math.min(W, sh * 0.85);
+    sx = Math.max(0, Math.min(W - sw, cx - sw / 2)); sy = Math.max(0, Math.min(H - sh, cy - sh / 2));
+  }
+  const scale = (big ? Math.min(innerWidth * 0.96 / sw, innerHeight * 0.94 / sh) : (zoomed ? 1.6 : 1));
+  cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
+  const c = cv.getContext("2d");
+  c.drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  c.setTransform(scale, 0, 0, scale, -sx * scale, -sy * scale);
+  const polys = DATA.shelves[s], col = COLS[s];
+  if (g) {
+    // radius band = every point within r of the shelf polygon
+    const off = document.createElement("canvas"); off.width = cv.width; off.height = cv.height;
+    const o = off.getContext("2d"); o.setTransform(scale, 0, 0, scale, -sx * scale, -sy * scale);
+    const band = (ctx, w) => { ctx.lineJoin = "round"; ctx.lineWidth = 2 * w;
+      polys.forEach(P => { ctx.beginPath(); P.forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q)); ctx.closePath(); ctx.fill(); ctx.stroke(); }); };
+    o.fillStyle = o.strokeStyle = col; band(o, r);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.22; c.drawImage(off, 0, 0); c.restore();
+    // solid edge of the radius: band(r) minus band(r - edge width)
+    const ed = document.createElement("canvas"); ed.width = cv.width; ed.height = cv.height;
+    const e2 = ed.getContext("2d"); e2.setTransform(scale, 0, 0, scale, -sx * scale, -sy * scale);
+    e2.fillStyle = e2.strokeStyle = col; band(e2, r);
+    e2.globalCompositeOperation = "destination-out"; band(e2, Math.max(0, r - 4 / scale));
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(ed, 0, 0); c.restore();
+  }
+  c.lineWidth = 3 / scale * (zoomed ? 1.5 : 1.2); c.strokeStyle = col;
+  polys.forEach(P => { c.beginPath(); P.forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.stroke(); });
+  if (!g) return;
+  const [x1, y1, x2, y2] = g.box, foot = [(x1 + x2) / 2, y2];
+  c.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  if (g.yaw !== null) {
+    const a = g.yaw * Math.PI / 180, d = [-Math.sin(a), Math.cos(a)];
+    c.save(); c.setLineDash([8 / scale, 6 / scale]); c.strokeStyle = "#fff"; c.lineWidth = 2.5 / scale * (zoomed ? 1.4 : 1);
+    c.beginPath(); c.moveTo(...g.head); c.lineTo(g.head[0] + d[0] * ray, g.head[1] + d[1] * ray); c.stroke(); c.restore();
+  }
+  const inside = polyDist(foot, polys) <= r;
+  c.fillStyle = inside ? "#4f4" : "#f44"; c.strokeStyle = "#000"; c.lineWidth = 2 / scale;
+  c.beginPath(); c.arc(foot[0], foot[1], 7 / scale * (zoomed ? 1.3 : 1.6), 0, 7); c.fill(); c.stroke();
+}
+function drawAll() {
+  document.querySelectorAll(".pics canvas").forEach(cv => {
+    const k = cv.dataset.k, s = cv.dataset.s;
+    if (!IMG[k]) { IMG[k] = new Image(); IMG[k].src = `thumbs/${k}.jpg`; }
+    const go = () => paint(cv, k, s, cv.classList.contains("zoom"), false);
+    IMG[k].complete ? go() : IMG[k].addEventListener("load", go);
+    cv.onclick = () => { paint(zcan, k, s, cv.classList.contains("zoom"), true); zoom.style.display = "flex"; };
+  });
+}
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Staff reference picker</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f3f5f8; color: #1b1f24; }
+  header { position: sticky; top: 0; z-index: 2; background: #1f3a5f; color: #fff; padding: 10px 18px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; }
+  header .cnt { font-size: 13px; }
+  header button { background: #fff; color: #1f3a5f; border: 0; border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  .help { font-size: 12px; padding: 8px 18px; color: #444; }
+  .track { display: flex; align-items: center; gap: 4px; padding: 4px 18px; border-bottom: 1px solid #e1e6ee; }
+  .track .tid { width: 56px; font-size: 12px; color: #555; }
+  .c { position: relative; border: 3px solid transparent; border-radius: 4px; cursor: pointer; line-height: 0; }
+  .c img { height: 120px; border-radius: 2px; }
+  .c.staff { border-color: #f47230; }
+  .c.customer { border-color: #257de0; }
+  .c .tag { position: absolute; left: 2px; top: 2px; font-size: 10px; line-height: 1.4; padding: 0 4px; border-radius: 3px; color: #fff; }
+  .c.staff .tag { background: #f47230; }
+  .c.customer .tag { background: #257de0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pick reference crops (config, not labels)</h1>
+  <span class="cnt" id="cnt"></span>
+  <button id="export">Export references.json</button>
+  <button id="clear">Clear all</button>
+</header>
+<div class="help">Click a crop: none → <b style="color:#f47230">STAFF</b> → <b style="color:#257de0">CUSTOMER</b> → none.
+  Pick ~6 staff (front apron, back with straps, side) and ~6 customers (include look-alikes: navy chair sitters, black clothes).
+  Tracks you pick from are left out of the accuracy test.</div>
+<div id="list"></div>
+<script src="crops.js"></script>
+<script>
+const C = window.CROPS || [];
+const KEY = 'staff_refs_v1';
+let R = JSON.parse(localStorage.getItem(KEY) || '{}');
+const save = () => { localStorage.setItem(KEY, JSON.stringify(R)); count(); };
+function count() {
+  const v = Object.values(R);
+  document.getElementById('cnt').textContent = `staff refs: ${v.filter(x => x === 'staff').length} · customer refs: ${v.filter(x => x === 'customer').length}`;
+}
+const byT = {};
+C.forEach(c => (byT[c.track_id] = byT[c.track_id] || []).push(c));
+const list = document.getElementById('list');
+Object.keys(byT).sort((a, b) => a - b).forEach(t => {
+  const row = document.createElement('div'); row.className = 'track';
+  row.innerHTML = `<span class="tid">#${t}</span>`;
+  byT[t].forEach(c => {
+    const d = document.createElement('div'); d.className = 'c';
+    d.innerHTML = `<img loading="lazy" src="crops/${c.id}.jpg"><span class="tag"></span>`;
+    const paint = () => { d.className = 'c ' + (R[c.id] || ''); d.querySelector('.tag').textContent = R[c.id] || ''; };
+    d.onclick = () => { R[c.id] = R[c.id] === undefined ? 'staff' : R[c.id] === 'staff' ? 'customer' : undefined; if (R[c.id] === undefined) delete R[c.id]; paint(); save(); };
+    paint(); row.appendChild(d);
+  });
+  list.appendChild(row);
+});
+document.getElementById('export').onclick = () => {
+  const refs = C.filter(c => R[c.id]).map(c => ({ ...c, role: R[c.id] }));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ refs }, null, 1)], { type: 'application/json' }));
+  a.download = 'references.json'; a.click();
+};
+document.getElementById('clear').onclick = () => { if (confirm('Clear all picks?')) { R = {}; save(); location.reload(); } };
+count();
+</script>
+</body>
+</html>

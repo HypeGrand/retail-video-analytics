@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Staff DB picker</title>
+<style>
+  :root { --sz:150px; }
+  body { font-family: system-ui, Segoe UI, sans-serif; margin:0; background:#fafafa; color:#1f2328; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid #e5e7eb; padding:12px 18px; }
+  h1 { font-size:16px; margin:0 0 8px; }
+  .bar { display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:13px; }
+  button { font:inherit; padding:4px 10px; cursor:pointer; }
+  .cnt b { font-size:16px; }
+  section { margin:14px 18px; background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:10px; }
+  section h2 { font-size:14px; margin:0 0 8px; display:flex; gap:10px; align-items:center; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; }
+  .c { border:2px solid #e5e7eb; border-radius:6px; padding:3px; cursor:pointer; text-align:center; font-size:10px; color:#6b7280; background:#fff; }
+  .c .imgs { display:flex; gap:2px; align-items:flex-end; }
+  .c img { display:block; background:#eee; }
+  .c img.h { width:var(--sz); height:var(--sz); } .c img.b { height:calc(var(--sz) * 1.2); }
+  .c .none { width:30px; height:var(--sz); display:flex; align-items:center; justify-content:center; background:#f3f4f6; }
+  .c.head .h, .c.body .b { outline:3px solid #d9661f; outline-offset:-3px; }
+  .c.head, .c.body { border-color:#d9661f; }
+  .help { font-size:12px; color:#6b7280; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Staff DB picker: pilih potongan yang masuk database</h1>
+  <div class="bar">
+    <span class="cnt">Kepala dipilih <b id="nh">0</b></span>
+    <span class="cnt">Badan dipilih <b id="nb">0</b></span>
+    <label>Tampilkan <select id="show"><option value="all">semua</option><option value="sel">hanya yang dipilih</option><option value="unsel">belum dipilih</option></select></label>
+    <label>Ukuran gambar <input type="range" id="sz" min="60" max="260" value="150"></label>
+    <button id="exp">Export staff_db_picks.json</button>
+    <button id="clr">Hapus semua pilihan</button>
+  </div>
+  <div class="help">Klik gambar kepala atau gambar badan untuk memasukkan/mengeluarkan potongan itu (bisa dipilih terpisah).
+    Tombol per track: pilih semua / kosongkan. Pilihan tersimpan otomatis di browser.</div>
+</header>
+<div id="list"></div>
+<script src="candidates.js"></script>
+<script>
+const C = window.CANDS, KEY = "staff_db_picks_v1";
+const sel = JSON.parse(localStorage.getItem(KEY) || "{}");
+const id = c => c.track_id + "_" + c.frame;
+const byT = {};
+C.forEach(c => (byT[c.track_id] = byT[c.track_id] || []).push(c));
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(sel));
+  let h = 0, b = 0;
+  for (const k in sel) { if (sel[k].head) h++; if (sel[k].body) b++; }
+  document.getElementById("nh").textContent = h; document.getElementById("nb").textContent = b;
+}
+function cls(c) { const s = sel[id(c)] || {}; return "c" + (s.head ? " head" : "") + (s.body ? " body" : ""); }
+function render() {
+  const mode = document.getElementById("show").value;
+  let html = "";
+  for (const t of Object.keys(byT).sort((a, b) => a - b)) {
+    const items = byT[t].filter(c => { const s = sel[id(c)] || {}, any = s.head || s.body;
+      return mode === "all" || (mode === "sel" ? any : !any); });
+    if (!items.length) continue;
+    html += `<section><h2>Track #${t} <span style="font-weight:400;color:#6b7280">${byT[t].length} deteksi</span>
+      <button data-all="${t}">pilih semua</button><button data-none="${t}">kosongkan</button></h2><div class="row">`;
+    for (const c of items) {
+      const h = c.head ? `<img class="h" loading="lazy" data-p="head" data-k="${id(c)}" src="crops/${c.head}">` : `<div class="none">-</div>`;
+      const b = c.body ? `<img class="b" loading="lazy" data-p="body" data-k="${id(c)}" src="crops/${c.body}">` : `<div class="none">-</div>`;
+      html += `<div class="${cls(c)}" id="c_${id(c)}"><div class="imgs">${h}${b}</div>f${c.frame}</div>`;
+    }
+    html += "</div></section>";
+  }
+  document.getElementById("list").innerHTML = html; save();
+}
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.dataset.p) {
+    const s = sel[t.dataset.k] = sel[t.dataset.k] || {};
+    s[t.dataset.p] = !s[t.dataset.p];
+    if (!s.head && !s.body) delete sel[t.dataset.k];
+    const c = C.find(x => id(x) === t.dataset.k);
+    document.getElementById("c_" + t.dataset.k).className = cls(c); save();
+  } else if (t.dataset.all || t.dataset.none) {
+    for (const c of byT[t.dataset.all || t.dataset.none]) {
+      if (t.dataset.all) sel[id(c)] = { head: !!c.head, body: !!c.body }; else delete sel[id(c)];
+    }
+    render();
+  }
+});
+document.getElementById("show").onchange = render;
+document.getElementById("clr").onclick = () => { if (confirm("Hapus semua pilihan?")) { for (const k in sel) delete sel[k]; render(); } };
+document.getElementById("exp").onclick = () => {
+  const refs = [];
+  for (const c of C) { const s = sel[id(c)]; if (!s) continue;
+    refs.push({ track_id: c.track_id, frame: c.frame, box: c.box, role: "staff", use_head: !!s.head, use_body: !!s.body }); }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ source: "picks from db_picker", refs }, null, 1)], { type: "application/json" }));
+  a.download = "staff_db_picks.json"; a.click();
+};
+const szv = localStorage.getItem("staff_db_picker_sz") || 150;
+document.getElementById("sz").value = szv; document.documentElement.style.setProperty("--sz", szv + "px");
+document.getElementById("sz").oninput = e => { document.documentElement.style.setProperty("--sz", e.target.value + "px"); localStorage.setItem("staff_db_picker_sz", e.target.value); };
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+{
+ "_note": "Set by me in the threshold explorer (2026-12-24) on the curated DB v3. Rule: head AND upper-body (if only one is visible, that one decides) AND entered E_STORE; veto if closer to a customer example.",
+ "final_model": "dinov2",
+ "dinov2": {
+  "head": 0.644,
+  "body": 0.625,
+  "weights": "models/dinov2-small",
+  "db": "work/staff_db_curated_v3",
+  "tracks": "yolo11m-pose",
+  "previous": {
+   "head": 0.713,
+   "body": 0.661,
+   "db": "work/staff_db_all_dinov2"
+  },
+  "gallery": "models/staff_gallery/dinov2_staff_gallery.npz",
+  "gallery_note": "Pipeline gallery: curated v3 crops + crops of staff #4 and #367 (staff) + customer #64 (veto), saved as embeddings by score_tracks.py --save-gallery."
+ },
+ "osnet": {
+  "head": 0.744,
+  "body": 0.697,
+  "weights": "models/osnet/osnet_ain_x1_0_msmt17_sd.pt",
+  "db": "work/staff_db_all_osnet"
+ },
+ "clip": {
+  "head": 0.93,
+  "body": 0.939,
+  "weights": "models/clip-vit-base-patch32",
+  "db": "work/staff_db_all"
+ },
+ "rule": "and",
+ "require_store": true,
+ "dinov2_on_yolo11s_tracks": {
+  "head": 0.693,
+  "body": 0.625
+ },
+ "gallery_enrichment": {
+  "add_staff_tracks": [
+   4,
+   367
+  ],
+  "customer_example_tracks": [
+   64
+  ],
+  "ignored_in_eval": [
+   20
+  ],
+  "why": "my decisions: #4 and #367 are staff the gallery missed (in-sample); #20's box merges staff and a customer, so it is left out of evaluation and is no longer a customer example.",
+  "curated_db": "src/staff/curate_db.py quality rules -> 113 head + 86 body; I removed 13 head + 1 body unclear crops (v2); then H003, H088, B075 (v2 IDs), the crops customer #448 matched most (v3): 99 head + 84 body.",
+  "honest_LOO_v3": {
+   "head_AUC": 0.951,
+   "body_AUC": 0.982,
+   "best_errors": 2,
+   "errors": [
+    327,
+    367
+   ]
+  },
+  "final_at_user_thresholds": {
+   "TP": 18,
+   "FN": 0,
+   "FP": 0
+  }
+ }
+}

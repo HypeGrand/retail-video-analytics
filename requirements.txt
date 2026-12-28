@@ -1,0 +1,13 @@
+# Versions used to produce the submitted outputs (Python 3.12).
+numpy==2.5.3
+opencv-python-headless==5.0.0.93   # headless build for Docker; same version as opencv-python used locally
+ultralytics==8.4.251      # YOLO11m-pose + ByteTrack
+lap==0.5.14               # ByteTrack assignment
+torch==2.16.0             # CPU build is enough
+torchvision==0.29.2
+transformers==5.15.1      # DINOv2-small (staff recognition)
+huggingface_hub==1.28.0
+safetensors==0.8.0
+onnxruntime==1.31.0       # WHENet head pose (interior)
+pillow==13.0.0
+scipy==1.18.1

@@ -1,0 +1,29 @@
+{
+ "min_interest_s": 4.0,
+ "reason": "Chosen in the threshold explorer (drag sliders over radius 1-10, duration 0.5-10 s, head ray 1-2, with the radius drawn on each event photo): 4 s continuous look. Earlier steps: 1 s (from the episode distribution: 102 looks, median 0.3 s, p75 1.3 s) counted too many short looks; 3 s was the intermediate choice.",
+ "attention_signal": "wrist inside shelf polygon, else WHENet head ray (head_ray_body_heights = 1 body height) hits the shelf; no nearest-shelf fallback",
+ "shelves_reported": [
+  "A",
+  "B",
+  "C",
+  "D"
+ ],
+ "fixed_constants": {
+  "dropout_tolerance_s": 0.5,
+  "why": "same online debounce as Tasks 1 and 3: detector/keypoint flicker inside one track"
+ },
+ "reflections": "detections with the foot point in I_EXCLUDE_MIRROR (and not on a shelf) are skipped",
+ "set_by": "manual",
+ "episode_end": {
+  "rule": "stay_in_radius",
+  "near_body_heights": 1.5,
+  "definition": "Per shelf X, a stay = the time the person's foot point is within near_body_heights x body height of X (gaps <= 0.5 s bridged). Looks only count inside a stay. Interested: one look at X without stopping for >= min_interest_s. After that, while the stay lasts, every new look at X is interested straight away (no new min_interest_s) and adds to the event's interest time. Leaving the radius ends the stay; coming back needs a new continuous min_interest_s look (new event). Each shelf is evaluated on its own.",
+  "why": "Chosen in the explorer: 1.5 body heights covers a person standing at the shelf without reaching the neighbouring shelf."
+ },
+ "counting": "One count per stay, at the moment the first continuous look reaches min_interest_s (causal). Interest time = all look time from that look until the person leaves the radius.",
+ "iteration": "v1 counted the event span (start to end): a staff member at the counter next to shelf A with two 0.2 s glances became an 11 s event. v2 merged with any earlier same-shelf event and produced overlapping events on two adjacent shelves. v3: attended time, one shelf at a time, short glances absorbed -> A 6, B 5, C 8, D 3 (22). v4 (after reviewing the video): min 3 s, radius 2 body heights, interest-time stopwatch -> see task2_shelf_interest.csv. v5 (final rule): continuous >= 3 s look inside the radius = interested; re-looks inside the radius are interested without a new 3 s; leaving the radius resets; < 3 s = looker. Result A 4, B 5, C 1, D 1 (11), lookers 15. v6 (stay ends only when seen outside the radius + online ID-switch repair, B 4 -> 3) was tried and reverted to keep v5.",
+ "interest_time": "Per counted event: attended_s = total seconds the person attended the shelf inside the event (only for events that reached min_interest_s). Per shelf: total_interest_time_s = sum over its events. Shown as stopwatches in the video.",
+ "looker": "A stay with looks at the shelf but none reaching min_interest_s without stopping (task2_lookers.csv).",
+ "head_ray_body_heights": 1.0,
+ "holding_shoe": "Considered as a direct interest signal. Proxy 'wrist inside shelf polygon' fired 6 times outside counted events on interior.mp4, all wrong (2D overlap while walking past / staff at counter); not used."
+}

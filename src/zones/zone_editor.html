@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zone Editor</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f3f5f8; color: #1b1f24; }
+  header { background: #1f3a5f; color: #fff; padding: 8px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 10px 0 0; }
+  button, select { font-size: 12px; padding: 4px 9px; border-radius: 4px; border: 1px solid #c9d3e0; background: #fff; cursor: pointer; }
+  header button { border: 0; }
+  .wrap { display: flex; gap: 12px; padding: 10px 14px; align-items: flex-start; }
+  #side { width: 270px; flex: none; }
+  #side h3 { font-size: 13px; color: #1f3a5f; margin: 10px 0 6px; }
+  .zone { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; font-family: Consolas, monospace; }
+  .zone:hover { background: #e7edf5; }
+  .zone.sel { background: #d6e4ff; font-weight: 600; }
+  .sw { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+  .zone .n { margin-left: auto; color: #666; font-weight: 400; }
+  #help { font-size: 11.5px; color: #444; line-height: 1.5; background: #fff; border: 1px solid #c9d3e0; border-radius: 4px; padding: 8px; }
+  canvas { border: 1px solid #c9d3e0; background: #000; cursor: crosshair; max-width: 100%; }
+  #pos { font-family: Consolas, monospace; font-size: 12px; color: #444; margin-top: 4px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Zone Editor</h1>
+  <select id="video"><option value="entrance">entrance.mp4</option><option value="interior">interior.mp4</option></select>
+  <button id="export">Export zones.json</button>
+  <label style="font-size:12px"><input type="checkbox" id="fill" checked> fill</label>
+</header>
+<div class="wrap">
+  <div id="side">
+    <h3>Zones</h3>
+    <div id="list"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="addZone">+ Zone</button>
+      <button id="newPoly">+ Polygon in zone</button>
+    </div>
+    <div class="row">
+      <button id="clearZone">Clear zone</button>
+      <button id="delZone">Delete zone</button>
+      <button id="undo">Undo (Ctrl+Z)</button>
+    </div>
+    <h3>How to use</h3>
+    <div id="help">
+      1. Pick a zone on the left (or <b>+ Zone</b>).<br>
+      2. <b>Click</b> on the image to add a point to its current polygon.<br>
+      3. <b>Drag</b> a point to move it.<br>
+      4. <b>Right-click</b> a point to delete it.<br>
+      5. <b>+ Polygon in zone</b> starts a second separate area in the same zone.<br>
+      6. Zone named <code>E_BOUNDARY</code> is a line (not closed): people crossing it = enter/exit.<br>
+      7. <b>Export zones.json</b> and send me the file. Edits also auto-save in this browser.
+    </div>
+  </div>
+  <div>
+    <canvas id="cv"></canvas>
+    <div id="pos">x, y</div>
+  </div>
+</div>
+<script src="zones.js"></script>
+<script>
+const PALETTE = ['#e6194b','#3cb44b','#ffe119','#4363d8','#f58231','#911eb4','#46f0f0','#f032e6','#bcf60c','#fabebe','#008080','#e6beff','#9a6324','#800000','#aaffc3','#808000'];
+const SAVEKEY = 'zone_editor_v1';
+// Use the browser's saved edits only if they were made on top of the same
+// zones.js version; a newer zones.js (different _status) replaces them.
+let saved = JSON.parse(localStorage.getItem(SAVEKEY) || 'null');
+let cfg = (saved && saved._source === window.ZONES._status) ? saved : JSON.parse(JSON.stringify(window.ZONES));
+cfg._source = window.ZONES._status;
+let video = 'entrance', sel = null, polyIdx = 0, drag = null, history = [];
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const img = new Image();
+const $ = id => document.getElementById(id);
+
+function isLine(z) { return z && !Array.isArray(z) && z.type === 'polyline'; }
+function polys(name) { const z = cfg[video][name]; return isLine(z) ? [z.points] : z; }
+function names() { return Object.keys(cfg[video]).filter(k => !k.startsWith('_')); }
+function colorOf(name) { return PALETTE[names().indexOf(name) % PALETTE.length]; }
+function push() { history.push(JSON.stringify(cfg)); if (history.length > 100) history.shift(); }
+function save() { localStorage.setItem(SAVEKEY, JSON.stringify(cfg)); }
+
+function loadVideo(v) {
+  video = v; sel = names()[0] || null; polyIdx = 0;
+  img.onload = () => { cv.width = img.width; cv.height = img.height; draw(); };
+  img.src = 'frame_' + v + '.jpg';
+  list();
+}
+function list() {
+  $('list').innerHTML = '';
+  names().forEach(n => {
+    const d = document.createElement('div');
+    d.className = 'zone' + (n === sel ? ' sel' : '');
+    const np = polys(n).reduce((a, p) => a + p.length, 0);
+    d.innerHTML = `<span class="sw" style="background:${colorOf(n)}"></span>${n}<span class="n">${isLine(cfg[video][n]) ? 'line' : polys(n).length + ' poly'} · ${np} pt</span>`;
+    d.onclick = () => { sel = n; polyIdx = Math.max(0, polys(n).length - 1); list(); draw(); };
+    $('list').appendChild(d);
+  });
+}
+function draw() {
+  ctx.drawImage(img, 0, 0);
+  names().forEach(n => {
+    const c = colorOf(n), line = isLine(cfg[video][n]);
+    polys(n).forEach((p, pi) => {
+      if (!p.length) return;
+      ctx.beginPath(); p.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      if (!line) ctx.closePath();
+      if (!line && $('fill').checked) { ctx.globalAlpha = n === sel ? 0.3 : 0.15; ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.lineWidth = n === sel ? 3 : 1.5; ctx.strokeStyle = c; ctx.stroke();
+      if (n === sel) p.forEach(([x, y], i) => {
+        ctx.beginPath(); ctx.arc(x, y, pi === polyIdx ? 5 : 4, 0, 7);
+        ctx.fillStyle = (pi === polyIdx && i === p.length - 1) ? '#fff' : c; ctx.fill();
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.stroke();
+      });
+      const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cy = p.reduce((a, q) => a + q[1], 0) / p.length;
+      ctx.font = '12px Consolas'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(n, cx - 30, cy);
+      ctx.fillStyle = '#fff'; ctx.fillText(n, cx - 30, cy);
+    });
+  });
+}
+function evPos(e) { const r = cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * cv.width / r.width), Math.round((e.clientY - r.top) * cv.height / r.height)]; }
+function hit(x, y) {
+  if (!sel) return null;
+  const P = polys(sel);
+  for (let pi = 0; pi < P.length; pi++) for (let i = 0; i < P[pi].length; i++) {
+    const [px, py] = P[pi][i]; if (Math.hypot(px - x, py - y) < 9 * cv.width / cv.getBoundingClientRect().width) return [pi, i];
+  }
+  return null;
+}
+cv.addEventListener('mousedown', e => {
+  if (!sel || e.button !== 0) return;
+  const [x, y] = evPos(e), h = hit(x, y);
+  push();
+  if (h) { drag = h; polyIdx = h[0]; return; }
+  const P = polys(sel);
+  if (!P.length) P.push([]);
+  if (polyIdx >= P.length) polyIdx = P.length - 1;
+  P[polyIdx].push([x, y]); save(); list(); draw();
+});
+cv.addEventListener('mousemove', e => {
+  const [x, y] = evPos(e); $('pos').textContent = `x ${x}, y ${y}` + (sel ? ` · editing ${sel} (polygon ${polyIdx + 1})` : '');
+  if (drag) { polys(sel)[drag[0]][drag[1]] = [x, y]; draw(); }
+});
+window.addEventListener('mouseup', () => { if (drag) { drag = null; save(); list(); } });
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault(); const [x, y] = evPos(e), h = hit(x, y);
+  if (h) { push(); polys(sel)[h[0]].splice(h[1], 1); save(); list(); draw(); }
+});
+$('video').onchange = e => loadVideo(e.target.value);
+$('fill').onchange = draw;
+$('addZone').onclick = () => {
+  const n = prompt('Zone name (e.g. E_WALKWAY, I_SHELF_A). Name it E_BOUNDARY for a line.'); if (!n) return;
+  push(); cfg[video][n] = n.endsWith('BOUNDARY') ? { type: 'polyline', points: [] } : [[]];
+  sel = n; polyIdx = 0; save(); list(); draw();
+};
+$('newPoly').onclick = () => { if (!sel || isLine(cfg[video][sel])) return; push(); cfg[video][sel].push([]); polyIdx = cfg[video][sel].length - 1; save(); list(); draw(); };
+$('clearZone').onclick = () => { if (!sel) return; push(); if (isLine(cfg[video][sel])) cfg[video][sel].points = []; else cfg[video][sel] = [[]]; polyIdx = 0; save(); list(); draw(); };
+$('delZone').onclick = () => { if (!sel || !confirm('Delete zone ' + sel + '?')) return; push(); delete cfg[video][sel]; sel = names()[0] || null; save(); list(); draw(); };
+function undo() { if (!history.length) return; cfg = JSON.parse(history.pop()); if (sel && !cfg[video][sel]) sel = names()[0]; save(); list(); draw(); }
+$('undo').onclick = undo;
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); } });
+$('export').onclick = () => {
+  const out = JSON.parse(JSON.stringify(cfg));
+  ['entrance', 'interior'].forEach(v => Object.keys(out[v]).forEach(k => {
+    if (Array.isArray(out[v][k])) out[v][k] = out[v][k].filter(p => p.length >= 3);
+  }));
+  out._status = 'Edited in zone editor ' + new Date().toISOString().slice(0, 16);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+  a.download = 'zones.json'; a.click();
+};
+loadVideo('entrance');
+</script>
+</body>
+</html>

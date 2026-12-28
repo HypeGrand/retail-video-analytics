@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Staff Labeling (per person)</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f3f5f8; color: #1b1f24; }
+  header { background: #1f3a5f; color: #fff; padding: 10px 18px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .prog { font-size: 13px; opacity: .9; }
+  header button, header label.btn { background: #fff; color: #1f3a5f; border: 0; border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  main { padding: 14px 18px; max-width: 1400px; margin: auto; }
+  .meta { font-size: 12px; color: #555; margin-bottom: 6px; }
+  .meta b { color: #1b1f24; }
+  #panel { max-width: 100%; border: 1px solid #c9d3e0; background: #fff; }
+  .caps { font-size: 11px; color: #666; margin: 2px 0 10px; }
+  .opt { display: inline-block; border: 2px solid #c9d3e0; background: #fff; border-radius: 6px; padding: 7px 12px; margin: 0 6px 6px 0; font-size: 13px; cursor: pointer; user-select: none; }
+  .opt kbd { font-family: Consolas, monospace; background: #eef1f5; border-radius: 3px; padding: 0 5px; margin-right: 6px; }
+  .opt.sel { border-color: #1f6feb; background: #e7f0ff; }
+  .nav { margin-top: 12px; font-size: 12px; color: #555; }
+  .done { color: #1a7f37; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Staff vs customer — entrance.mp4 (one row per tracked person)</h1>
+  <span class="prog" id="prog"></span>
+  <button id="nextUn">Next unlabeled (N)</button>
+  <button id="export">Export CSV</button>
+  <label class="btn">Import CSV<input type="file" id="imp" accept=".csv" hidden></label>
+</header>
+<main>
+  <div class="meta" id="meta"></div>
+  <img id="panel" alt="person">
+  <div class="caps">4 crops of the same tracked person at different times · right: full frame (yellow box). Staff = dark apron with round logo.</div>
+  <span class="opt" data-v="staff"><kbd>1</kbd>Staff (apron)</span>
+  <span class="opt" data-v="customer"><kbd>2</kbd>Customer / passer-by</span>
+  <span class="opt" data-v="mixed"><kbd>3</kbd>Mixed (ID switched between people)</span>
+  <span class="opt" data-v="cannot_tell"><kbd>4</kbd>Can't tell</span>
+  <span class="opt" data-v="bad_detection"><kbd>X</kbd>Not a person / reflection</span>
+  <div class="nav">← / → previous / next · Backspace clears · auto-advance after a choice. Saved in this browser; use Export CSV to keep a file.</div>
+</main>
+<script src="samples.js"></script>
+<script>
+const S = window.SAMPLES || [];
+const KEY = 'staff_labels_v1';
+let L = JSON.parse(localStorage.getItem(KEY) || '{}');
+let i = 0;
+const $ = id => document.getElementById(id);
+function save() { localStorage.setItem(KEY, JSON.stringify(L)); }
+function render() {
+  const s = S[i]; if (!s) return;
+  const l = L[s.sample_id] || {};
+  $('panel').src = 'panels/' + s.sample_id + '.jpg';
+  $('meta').innerHTML = `<b>${i + 1} / ${S.length}</b> · track <b>${s.track_id}</b> · ${s.t_start}s – ${s.t_end}s · ${s.n_det} detections (${s.n_in_store} inside store) ` + (l.v ? '<span class="done">✓ ' + l.v + '</span>' : '');
+  document.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', l.v === o.dataset.v));
+  const n = S.filter(x => (L[x.sample_id] || {}).v).length;
+  $('prog').textContent = `${n} / ${S.length} labeled`;
+}
+function setL(v) {
+  L[S[i].sample_id] = { v, t: new Date().toISOString() }; save(); render();
+  setTimeout(() => { if (i < S.length - 1) { i++; render(); } }, 120);
+}
+function nextUnlabeled() {
+  for (let k = 1; k <= S.length; k++) { const j = (i + k) % S.length; if (!(L[S[j].sample_id] || {}).v) { i = j; render(); return; } }
+}
+document.querySelectorAll('.opt').forEach(o => o.onclick = () => setL(o.dataset.v));
+$('nextUn').onclick = nextUnlabeled;
+document.addEventListener('keydown', e => {
+  const m = { '1': 'staff', '2': 'customer', '3': 'mixed', '4': 'cannot_tell', 'x': 'bad_detection' };
+  const k = e.key.toLowerCase();
+  if (m[k]) setL(m[k]);
+  else if (e.key === 'ArrowRight') { i = Math.min(S.length - 1, i + 1); render(); }
+  else if (e.key === 'ArrowLeft') { i = Math.max(0, i - 1); render(); }
+  else if (e.key === 'Backspace') { delete L[S[i].sample_id]; save(); render(); }
+  else if (k === 'n') nextUnlabeled();
+});
+$('export').onclick = () => {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = ['track_id,label,labeled_at'];
+  S.forEach(s => { const l = L[s.sample_id] || {}; lines.push([s.track_id, l.v, l.t].map(q).join(',')); });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = 'staff_labels.csv'; a.click();
+};
+$('imp').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    t.split('\n').slice(1).forEach(line => {
+      const c = line.trim().replace(/^"|"$/g, '').split('","');
+      if (c[0] && c[1]) L['T' + String(c[0]).padStart(4, '0')] = { v: c[1], t: c[2] };
+    });
+    save(); render();
+  });
+};
+const first = S.findIndex(s => !(L[s.sample_id] || {}).v);
+i = first < 0 ? 0 : first;
+render();
+</script>
+</body>
+</html>

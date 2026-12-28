@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Head / Body Orientation Labeling</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; background: #f3f5f8; color: #1b1f24; }
+  header { background: #1f3a5f; color: #fff; padding: 10px 18px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .prog { font-size: 13px; opacity: .9; }
+  header button, header label.btn { background: #fff; color: #1f3a5f; border: 0; border-radius: 4px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  main { padding: 14px 18px; max-width: 1200px; margin: auto; }
+  .meta { font-size: 12px; color: #555; margin-bottom: 6px; }
+  .meta b { color: #1b1f24; }
+  #panel { max-width: 100%; border: 1px solid #c9d3e0; background: #fff; image-rendering: auto; }
+  .caps { display: flex; font-size: 11px; color: #666; gap: 0; margin: 2px 0 10px; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 8px; }
+  .group h3 { margin: 0 0 6px; font-size: 13px; color: #1f3a5f; }
+  .opt { display: inline-block; border: 2px solid #c9d3e0; background: #fff; border-radius: 6px; padding: 7px 12px; margin: 0 6px 6px 0; font-size: 13px; cursor: pointer; user-select: none; }
+  .opt kbd { font-family: Consolas, monospace; background: #eef1f5; border-radius: 3px; padding: 0 5px; margin-right: 6px; }
+  .opt.sel { border-color: #1f6feb; background: #e7f0ff; }
+  .skip .opt.sel { border-color: #b35900; background: #fff1e0; }
+  .nav { margin-top: 12px; font-size: 12px; color: #555; }
+  textarea { width: 100%; height: 54px; font-size: 12px; }
+  .done { color: #1a7f37; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Head / Body Orientation Labeling — entrance.mp4</h1>
+  <span class="prog" id="prog"></span>
+  <button id="nextUn">Next unlabeled (N)</button>
+  <button id="export">Export CSV</button>
+  <label class="btn">Import CSV<input type="file" id="imp" accept=".csv" hidden></label>
+</header>
+<main>
+  <div class="meta" id="meta"></div>
+  <img id="panel" alt="sample">
+  <div class="caps"><span>left: head (enlarged) · middle: body · right: scene, yellow = person, magenta = head crop</span></div>
+
+  <div class="row">
+    <div class="group" id="g-head">
+      <h3>HEAD direction</h3>
+      <span class="opt" data-k="head" data-v="toward_store"><kbd>1</kbd>Toward store</span>
+      <span class="opt" data-k="head" data-v="not_toward_store"><kbd>2</kbd>Not toward store</span>
+      <span class="opt" data-k="head" data-v="cannot_tell"><kbd>3</kbd>Can't tell</span>
+    </div>
+    <div class="group" id="g-body">
+      <h3>BODY direction</h3>
+      <span class="opt" data-k="body" data-v="toward_store"><kbd>Q</kbd>Toward store</span>
+      <span class="opt" data-k="body" data-v="not_toward_store"><kbd>W</kbd>Not toward store</span>
+      <span class="opt" data-k="body" data-v="cannot_tell"><kbd>E</kbd>Can't tell</span>
+    </div>
+    <div class="group skip" id="g-skip">
+      <h3>OR skip whole sample</h3>
+      <span class="opt" data-k="skip" data-v="inside_store"><kbd>A</kbd>Person inside store (N/A)</span>
+      <span class="opt" data-k="skip" data-v="bad_detection"><kbd>S</kbd>Not a person / reflection / wrong crop</span>
+    </div>
+  </div>
+  <div class="nav">← / → previous / next · Backspace clears this sample · auto-advance when head + body are set, or a skip is chosen. Labels are saved in this browser automatically; use Export CSV to keep a file.</div>
+  <h3 style="font-size:13px;color:#1f3a5f;margin:14px 0 4px">Your rule for “toward store” (saved with the export)</h3>
+  <textarea id="rule" placeholder="e.g. what angle range you counted as toward the store, how you handled profiles..."></textarea>
+</main>
+<script src="samples.js"></script>
+<script>
+const S = window.SAMPLES || [];
+const KEY = 'orient_labels_v1';
+const RULEKEY = 'orient_rule_v1';
+let L = JSON.parse(localStorage.getItem(KEY) || '{}');
+let i = 0;
+const $ = id => document.getElementById(id);
+$('rule').value = localStorage.getItem(RULEKEY) || '';
+$('rule').addEventListener('input', e => localStorage.setItem(RULEKEY, e.target.value));
+
+function complete(l) { return l && (l.skip || (l.head && l.body)); }
+function save() { localStorage.setItem(KEY, JSON.stringify(L)); }
+function render() {
+  const s = S[i]; if (!s) return;
+  const l = L[s.sample_id] || {};
+  $('panel').src = 'panels/' + s.sample_id + '.jpg';
+  $('meta').innerHTML = `<b>${i + 1} / ${S.length}</b> · sample <b>${s.sample_id}</b> · track ${s.track_id} · t=${s.time_s}s (frame ${s.frame}) · head crop ${s.head_px}px · head keypoints visible ${s.head_kp_visible}/5 ` + (complete(l) ? '<span class="done">✓ labeled</span>' : '');
+  document.querySelectorAll('.opt').forEach(o => o.classList.toggle('sel', l[o.dataset.k] === o.dataset.v));
+  const n = S.filter(x => complete(L[x.sample_id])).length;
+  $('prog').textContent = `${n} / ${S.length} labeled (${(100 * n / Math.max(1, S.length)).toFixed(1)}%)`;
+}
+function setL(k, v) {
+  const id = S[i].sample_id;
+  const l = L[id] || {};
+  if (k === 'skip') { L[id] = (l.skip === v) ? {} : { skip: v }; }
+  else { delete l.skip; l[k] = v; L[id] = l; }
+  L[id].t = new Date().toISOString();
+  save(); render();
+  if (complete(L[id])) setTimeout(() => { if (i < S.length - 1) { i++; render(); } }, 120);
+}
+function nextUnlabeled() {
+  for (let k = 1; k <= S.length; k++) { const j = (i + k) % S.length; if (!complete(L[S[j].sample_id])) { i = j; render(); return; } }
+}
+document.querySelectorAll('.opt').forEach(o => o.onclick = () => setL(o.dataset.k, o.dataset.v));
+$('nextUn').onclick = nextUnlabeled;
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA') return;
+  const m = { '1': ['head', 'toward_store'], '2': ['head', 'not_toward_store'], '3': ['head', 'cannot_tell'],
+              'q': ['body', 'toward_store'], 'w': ['body', 'not_toward_store'], 'e': ['body', 'cannot_tell'],
+              'a': ['skip', 'inside_store'], 's': ['skip', 'bad_detection'] };
+  const k = e.key.toLowerCase();
+  if (m[k]) setL(...m[k]);
+  else if (e.key === 'ArrowRight') { i = Math.min(S.length - 1, i + 1); render(); }
+  else if (e.key === 'ArrowLeft') { i = Math.max(0, i - 1); render(); }
+  else if (e.key === 'Backspace') { delete L[S[i].sample_id]; save(); render(); }
+  else if (k === 'n') nextUnlabeled();
+});
+$('export').onclick = () => {
+  const cols = ['sample_id', 'track_id', 'frame', 'time_s', 'head_label', 'body_label', 'skip', 'labeled_at'];
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [cols.join(',')];
+  S.forEach(s => { const l = L[s.sample_id] || {}; lines.push([s.sample_id, s.track_id, s.frame, s.time_s, l.head, l.body, l.skip, l.t].map(q).join(',')); });
+  lines.push('');
+  lines.push('# rule: ' + ($('rule').value || '').replace(/\n/g, ' '));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = 'orientation_labels.csv'; a.click();
+};
+$('imp').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    t.split('\n').slice(1).forEach(line => {
+      if (!line || line.startsWith('#')) return;
+      // Export quotes every field, so split on the "," separators between quotes.
+      const c = line.trim().replace(/^"|"$/g, '').split('","').map(x => x.replace(/""/g, '"'));
+      const [id, , , , h, b, sk, ts] = c;
+      if (!id) return;
+      L[id] = sk ? { skip: sk, t: ts } : { ...(h && { head: h }), ...(b && { body: b }), t: ts };
+    });
+    save(); render();
+  });
+};
+const first = S.findIndex(s => !complete(L[s.sample_id]));
+i = first < 0 ? 0 : first;
+render();
+</script>
+</body>
+</html>
