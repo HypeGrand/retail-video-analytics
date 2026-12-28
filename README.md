@@ -31,7 +31,7 @@ Compared on hand-labelled samples from the same footage.
 | People and keypoints | YOLO11m-pose (balanced accuracy of head direction 0.76) | n 0.64, s 0.66, l 0.76 |
 | Facing the store | Keypoint rule (0.66) | WHENet 0.61, DMHead 0.60, CLIP 0.58 |
 | Which shelf | WHENet head yaw (68% on 94 samples) | keypoint ray 65%, nearest shelf 44% |
-| Staff vs customer | DINOv2 ViT-S/14 (AUC head 0.97, body 0.97) | OSNet 0.96/0.97, CLIP 0.91/0.76 |
+| Staff vs customer | DINOv2 ViT-S/14 (leave-one-out AUC head 0.97, body 0.97; leave-one-track-out 0.95, 0.98) | OSNet 0.96/0.97, CLIP 0.91/0.76 |
 
 ## Run
 
